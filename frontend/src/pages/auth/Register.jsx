@@ -20,6 +20,7 @@ const Register = () => {
     username: "",
     email: "",
     password: "",
+    confirmPassword: "",
     gender: "other",
     profession: "developer",
   });
@@ -38,52 +39,74 @@ const Register = () => {
     setError("");
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError("");
+const handleSubmit = async (e) => {
+  e.preventDefault();
+  setError("");
 
-    const { name, username, email, password } = formData;
-    if (!name.trim() || !username.trim() || !email.trim() || !password.trim()) {
-      setError("Please fill in all required fields");
-      return;
+  const {
+    name,
+    username,
+    email,
+    password,
+    confirmPassword,
+  } = formData;
+
+  // Required field validation
+  if (
+    !name.trim() ||
+    !username.trim() ||
+    !email.trim() ||
+    !password ||
+    !confirmPassword
+  ) {
+    setError("Please fill in all required fields");
+    return;
+  }
+
+  if (username.trim().length < 3) {
+    setError("Username must be at least 3 characters");
+    return;
+  }
+
+  if (password.length < 6) {
+    setError("Password must be at least 6 characters");
+    return;
+  }
+
+  // Confirm password validation
+  if (password !== confirmPassword) {
+    setError("Passwords do not match");
+    return;
+  }
+
+  setLoading(true);
+
+  try {
+    const data = await authApi.register({
+      name: name.trim(),
+      username: username.trim().toLowerCase(),
+      email: email.trim().toLowerCase(),
+      password,
+      gender: formData.gender,
+      profession: formData.profession,
+    });
+
+    if (data?.user) {
+      dispatch(setUser(data.user));
+      dispatch(setAuthLoading(false));
+      navigate("/", { replace: true });
+    } else {
+      setError(data?.message || "Registration failed");
     }
-
-    if (username.length < 3) {
-      setError("Username must be at least 3 characters");
-      return;
-    }
-
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const data = await authApi.register({
-        name: name.trim(),
-        username: username.trim().toLowerCase(),
-        email: email.trim().toLowerCase(),
-        password,
-        gender: formData.gender,
-        profession: formData.profession,
-      });
-
-      if (data?.user) {
-        dispatch(setUser(data.user));
-        dispatch(setAuthLoading(false));
-        navigate("/", { replace: true });
-      } else {
-        setError(data?.message || "Registration failed");
-      }
-    } catch (err) {
-      setError(
-        err?.response?.data?.message || "Failed to create account. Username or email may already be in use."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+  } catch (err) {
+    setError(
+      err?.response?.data?.message ||
+      "Failed to create account. Username or email may already be in use."
+    );
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-[#fbf2ef] dark:bg-[#120f17] relative overflow-hidden transition-colors duration-300">
@@ -208,6 +231,54 @@ const Register = () => {
               </button>
             </div>
           </div>
+
+          <div className="flex flex-col gap-1.5">
+  <label
+    htmlFor="confirmPassword"
+    className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+  >
+    Confirm Password
+  </label>
+
+  <div className="relative flex items-center">
+    <Lock size={16} className="absolute left-3.5 text-zinc-400" />
+
+    <input
+      id="confirmPassword"
+      name="confirmPassword"
+      type={showPassword ? "text" : "password"}
+      value={formData.confirmPassword}
+      onChange={handleChange}
+      placeholder="Re-enter your password"
+      required
+      autoComplete="new-password"
+      className="w-full h-11 pl-10 pr-10 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/60 text-sm text-zinc-900 dark:text-white outline-none focus:border-purple-500"
+    />
+
+    <button
+      type="button"
+      onClick={() => setShowPassword((prev) => !prev)}
+      className="absolute right-3 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+      aria-label={showPassword ? "Hide password" : "Show password"}
+    >
+      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+    </button>
+  </div>
+
+  {formData.confirmPassword && (
+    <p
+      className={`text-xs font-medium ${
+        formData.password === formData.confirmPassword
+          ? "text-emerald-600 dark:text-emerald-400"
+          : "text-rose-500"
+      }`}
+    >
+      {formData.password === formData.confirmPassword
+        ? "Passwords match"
+        : "Passwords do not match"}
+    </p>
+  )}
+</div>
 
           <div className="grid grid-cols-2 gap-3.5">
             <div className="flex flex-col gap-1.5">
