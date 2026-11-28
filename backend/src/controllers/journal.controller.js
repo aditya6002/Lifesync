@@ -2,17 +2,22 @@ import Journal from "../models/features/journal.model.js";
 import { encrypt, decrypt } from "../helper/hashing.helper.js";
 
 const addJournal = async (req, res) => {
-  const { title, content } = req.body;
+  const { title, content, tags, mood } = req.body;
   const user = req.user;
 
-  const hashTitle = encrypt(title);
-  const hashContent = encrypt(content);
+  const hashTitle = encrypt(title, user._id);
+  const hashContent = encrypt(content, user._id);
 
   const newJournal = await Journal.create({
     title: hashTitle,
     content: hashContent,
+    tags: "#trytofigureout",
+    mood: "calm",
     userId: user._id,
   });
+
+  newJournal.title = title;
+  newJournal.content = content;
 
   res.status(201).json({
     message: "Journal entry created successfully",
@@ -38,8 +43,8 @@ const getJournal = async (req, res) => {
   }
 
   try {
-    journal.title = decrypt(journal.title);
-    journal.content = decrypt(journal.content);
+    journal.title = decrypt(journal.title, user._id);
+    journal.content = decrypt(journal.content, user._id);
   } catch (e) {
     // Keep raw if not encrypted
   }
@@ -58,21 +63,6 @@ const getLastJournal = async (req, res) => {
     .sort({ createdAt: -1 })
     .select("-userId -deleteIn");
 
-  // In development, if no journal exists, seed a starter entry
-  if (!journal && process.env.NODE_ENV === "development") {
-    const rawTitle = "Finding Stillness in the Chaos";
-    const rawContent =
-      "Today was a grounding reminder that progress isn't about rushing through a checklist. Taking an hour to disconnect and write brought immediate clarity on what truly matters for tomorrow. Gratitude for the quiet wins.";
-    const hashTitle = encrypt(rawTitle);
-    const hashContent = encrypt(rawContent);
-
-    journal = await Journal.create({
-      title: hashTitle,
-      content: hashContent,
-      userId: user._id,
-    });
-  }
-
   if (!journal) {
     return res.status(200).json({
       success: true,
@@ -82,12 +72,9 @@ const getLastJournal = async (req, res) => {
   }
 
   const doc = journal.toObject();
-  try {
-    doc.title = decrypt(doc.title);
-    doc.content = decrypt(doc.content);
-  } catch (e) {
-    // Keep as-is if unencrypted
-  }
+
+  doc.title = decrypt(doc.title, user._id);
+  doc.content = decrypt(doc.content, user._id);
 
   const wordCount = doc.content ? doc.content.trim().split(/\s+/).length : 0;
   const formattedDate = doc.createdAt
@@ -114,7 +101,7 @@ const getLastJournal = async (req, res) => {
 };
 
 const editJournal = async (req, res) => {
-  const { title, content } = req.body;
+  const { title, content, tags, mood } = req.body;
   const journalId = req.params.journalId;
   const user = req.user;
 
@@ -127,13 +114,18 @@ const editJournal = async (req, res) => {
     });
   }
 
-  const hashTitle = encrypt(title);
-  const hashContent = encrypt(content);
+  const hashTitle = encrypt(title, user._id);
+  const hashContent = encrypt(content, user._id);
 
   journal.title = hashTitle;
   journal.content = hashContent;
+  journal.tags = "#trytofigureout";
+  journal.mood = mood || "calm";
 
   await journal.save();
+
+  journal.title = title;
+  journal.content = content;
 
   res.status(200).json({
     success: true,
@@ -177,8 +169,8 @@ const getAll = async (req, res) => {
   const decryptedJournals = journals.map((j) => {
     const doc = j.toObject();
     try {
-      doc.title = decrypt(doc.title);
-      doc.content = decrypt(doc.content);
+      doc.title = decrypt(doc.title, user._id);
+      doc.content = decrypt(doc.content, user._id);
     } catch (e) {
       // Keep as-is
     }
