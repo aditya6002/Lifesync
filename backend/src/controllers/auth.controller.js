@@ -207,7 +207,6 @@ const reserveUsername = async (req, res) => {
  */
 const login = async (req, res) => {
   const { loginId, password } = req.body;
-  console.log("Login route");
 
   const isUserExist = await User.findOne({
     $or: [{ email: loginId }, { username: loginId }],
@@ -218,11 +217,12 @@ const login = async (req, res) => {
   }
 
   if (!isUserExist.isAccountActive) {
-    throw new AppError(
-      403,
-      "Account is deactivated. Please activate your account to perform this action.",
-      true,
-    );
+    res.status(403).json({
+      route: "/auth/activate-account",
+      message:
+        "Account is deactivated. Please activate your account to perform this action.",
+      success: false,
+    });
   }
 
   const isPasswordValid = await isUserExist.comparePassword(password);
@@ -262,7 +262,6 @@ const login = async (req, res) => {
   res.status(200).json({
     message: "User logged in successfully",
     user: {
-      id: isUserExist._id,
       _id: isUserExist._id,
       name: isUserExist.name,
       email: isUserExist.email,
