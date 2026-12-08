@@ -43,7 +43,7 @@ routes.post(
   "/register",
   registerLimiter,
   registerValidator,
-  //validate,
+  validate,
   wrapAsync(authController.register),
 );
 
