@@ -26,15 +26,15 @@ const registerLimiter = rateLimit({
 });
 
 const usernameLimiter = rateLimit({
-  windowMs: 120 * 60 * 1000, // 2 hours
-  max: 20,
+  windowMs: 10 * 10 * 1000, // 10 mins
+  max: 100,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: {
     success: false,
     statusCode: 429,
     message:
-      "Too many username reservation attempts from this IP, please try again after 2 hours",
+      "Too many username reservation attempts from this IP, please try again after 10 minutes",
   },
 });
 

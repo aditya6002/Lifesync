@@ -44,12 +44,12 @@ const register = async (req, res) => {
   }
 
   // Generate OTP and hash it
-  const otp = await getOtp();
+  const otp = getOtp();
   const salt = await bcrypt.genSalt(10);
   const hashOtp = await bcrypt.hash(otp, salt);
-  const emailVerifyTokenExpires = new Date(new Date() + 15 * 60 * 1000); // 15 minutes from now
+  const emailVerifyTokenExpires = new Date(new Date() + 20 * 60 * 1000); // 20 minutes from now
 
-  const newUser = new User({
+  const newUser = await User.create({
     name,
     username,
     gender,
@@ -59,7 +59,14 @@ const register = async (req, res) => {
     emailVerifyToken: hashOtp,
     emailVerifyTokenExpires,
   });
-  await newUser.save();
+
+  const reserveUsername = await ReserveUsername.findOne({
+    username: username,
+  });
+
+  if (reserveUsername) {
+    await ReserveUsername.findOneAndDelete({ username: username });
+  }
 
   await emailService.sendOTP(email, otp);
 
@@ -114,6 +121,7 @@ const register = async (req, res) => {
 const verifyEmailOtp = async (req, res) => {
   const { otp } = req.body;
   const user = req.user;
+  const date = new Date();
 
   if (!otp) {
     throw new AppError(400, "OTP is required", true);
@@ -134,7 +142,7 @@ const verifyEmailOtp = async (req, res) => {
     throw new AppError(400, "No OTP found for this user", true);
   }
 
-  if (new Date() > user.emailVerifyTokenExpires) {
+  if (date > user.emailVerifyTokenExpires) {
     throw new AppError(400, "OTP has expired", true);
   }
 
@@ -199,7 +207,6 @@ const reserveUsername = async (req, res) => {
  */
 const login = async (req, res) => {
   const { loginId, password } = req.body;
-  console.log("Login route")
 
   const isUserExist = await User.findOne({
     $or: [{ email: loginId }, { username: loginId }],
@@ -210,11 +217,12 @@ const login = async (req, res) => {
   }
 
   if (!isUserExist.isAccountActive) {
-    throw new AppError(
-      403,
-      "Account is deactivated. Please activate your account to perform this action.",
-      true,
-    );
+    res.status(403).json({
+      route: "/auth/activate-account",
+      message:
+        "Account is deactivated. Please activate your account to perform this action.",
+      success: false,
+    });
   }
 
   const isPasswordValid = await isUserExist.comparePassword(password);
@@ -254,7 +262,6 @@ const login = async (req, res) => {
   res.status(200).json({
     message: "User logged in successfully",
     user: {
-      id: isUserExist._id,
       _id: isUserExist._id,
       name: isUserExist.name,
       email: isUserExist.email,
@@ -1023,7 +1030,11 @@ const forgotAppLock = async (req, res) => {
   }
 
   if (!accountPassword) {
-    throw new AppError(400, "Account password is required for identity verification", true);
+    throw new AppError(
+      400,
+      "Account password is required for identity verification",
+      true,
+    );
   }
 
   const isPasswordValid = await user.comparePassword(accountPassword);
