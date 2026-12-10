@@ -96,13 +96,6 @@ const editProfileValidator = [
     .isLength({ max: 500 })
     .withMessage("Goal length must not exceed 500 characters"),
 
-  // App Language validation
-  body("appLanguage")
-    .notEmpty()
-    .withMessage("App language cannot be empty")
-    .bail()
-    .isLength({ min: 2, max: 10 })
-    .withMessage("App language length must be between 2 and 10 characters"),
   body("profilePic")
     .optional()
     .trim()

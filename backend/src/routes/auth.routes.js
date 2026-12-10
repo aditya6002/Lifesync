@@ -132,7 +132,7 @@ routes.post(
  * @cookie { refreshToken }
  * @returns { user }
  */
-routes.get("/me", wrapAsync(authController.getMe));
+routes.get("/me", isUserLogin, wrapAsync(authController.getMe));
 
 /**
  * @desc Get current user details

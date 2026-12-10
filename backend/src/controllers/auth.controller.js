@@ -130,13 +130,6 @@ const verifyEmailOtp = async (req, res) => {
   if (!user) {
     throw new AppError(401, "User not logged in", true);
   }
-  if (!user.isAccountActive) {
-    throw new AppError(
-      403,
-      "Account is deactivated. Please activate your account to perform this action.",
-      true,
-    );
-  }
 
   if (!user.emailVerifyToken || !user.emailVerifyTokenExpires) {
     throw new AppError(400, "No OTP found for this user", true);
@@ -287,32 +280,22 @@ const login = async (req, res) => {
  */
 const logout = async (req, res) => {
   const user = req.user;
+
   if (!user) {
     throw new AppError(401, "User not logged in", true);
   }
 
-  if (!user.isAccountActive) {
-    throw new AppError(
-      403,
-      "Account is deactivated. Please activate your account to perform this action.",
-      true,
-    );
-  }
-
-  const accessToken = req.cookies.accessToken;
-  const refreshToken = req.cookies.refreshToken;
+  const { accessToken, refreshToken } = req?.cookies;
 
   if (!accessToken || !refreshToken) {
     throw new AppError(401, "User not logged in", true);
   }
 
   // Add the tokens to the blacklist
-  const blackListToken = new BlackListToken({
+  const blackListToken = await BlackListToken.create({
     accessToken,
     refreshToken,
   });
-
-  await blackListToken.save();
 
   // Clear the cookies
   res.clearCookie("accessToken");
@@ -320,6 +303,7 @@ const logout = async (req, res) => {
 
   res.status(200).json({
     message: "User logged out successfully",
+    success: true,
   });
 };
 
@@ -337,14 +321,6 @@ const sendOtp = async (req, res) => {
     throw new AppError(400, "User not log in", true);
   }
 
-  if (!user.isAccountActive) {
-    throw new AppError(
-      403,
-      "Account is deactivated. Please activate your account to perform this action.",
-      true,
-    );
-  }
-
   if (
     user.emailVerifyTokenExpires &&
     new Date() < user.emailVerifyTokenExpires
@@ -360,7 +336,7 @@ const sendOtp = async (req, res) => {
     throw new AppError(400, "Email already verified");
   }
 
-  const otp = await getOtp();
+  const otp =  getOtp();
   const salt = await bcrypt.genSalt(10);
   const hashOtp = await bcrypt.hash(otp, salt);
   const emailVerifyTokenExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes from now
@@ -387,27 +363,10 @@ const sendOtp = async (req, res) => {
  */
 const getMe = async (req, res) => {
   try {
-    const refreshToken = req.cookies.refreshToken;
-
-    if (!refreshToken || !refreshToken.trim()) {
-      throw new AppError(400, "User not log in");
-    }
-
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
-
-    const userId = decoded.id;
-    const user = await User.findById(userId);
+    const user = req?.user;
 
     if (!user) {
       throw new AppError(404, "User not found");
-    }
-
-    if (!user.isAccountActive) {
-      throw new AppError(
-        403,
-        "Account is deactivated. Please activate your account to perform this action.",
-        true,
-      );
     }
 
     const newAccessToken = jwt.sign({ id: userId }, process.env.JWT_SECRET, {
@@ -424,7 +383,6 @@ const getMe = async (req, res) => {
     res.status(200).json({
       user: {
         _id: user._id,
-        id: user._id,
         name: user.name,
         username: user.username,
         email: user.email,
@@ -465,22 +423,14 @@ const getMe = async (req, res) => {
  */
 const profile = async (req, res) => {
   const user = req.user;
+
   if (!user) {
     throw new AppError(400, "User not log in", false);
-  }
-
-  if (!user.isAccountActive) {
-    throw new AppError(
-      403,
-      "Account is deactivated. Please activate your account to perform this action.",
-      true,
-    );
   }
 
   res.json({
     user: {
       _id: user._id,
-      id: user._id,
       name: user.name,
       username: user.username,
       gender: user.gender,
@@ -526,45 +476,39 @@ const editProfile = async (req, res) => {
     throw new AppError(400, "User not log in", true);
   }
 
-  if (!user.isAccountActive) {
-    throw new AppError(
-      403,
-      "Account is deactivated. Please activate your account to perform this action.",
-      true,
-    );
-  }
-
   // Update user fields if they are provided in the request body
-  if (name) user.name = name;
-  if (gender) user.gender = gender;
-  if (profession) user.profession = profession;
-  if (bio) user.bio = bio;
-  if (goal) user.goal = goal;
-  if (appLanguage) user.appLanguage = appLanguage;
+  if (name && name != user.name) user.name = name;
+  if (gender && gender != user.gender) user.gender = gender;
+  if (profession && profession != user.profession) user.profession = profession;
+  if (bio && bio != user.bio) user.bio = bio;
+  if (goal && goal != user.goal) user.goal = goal;
+  if (appLanguage && appLanguage != user.appLanguage) {
+    user.appLanguage = appLanguage;
+  } else user.appLanguage = "en";
+
   await user.save();
 
   // Check if the username or email is being updated and if they already exist in the database
-  if (username) {
-    if (username !== user.username) {
-      const existingUser = await User.findOne({ username });
-      const reservedUser = await ReserveUsername.findOne({ username });
-      if (existingUser || reservedUser) {
-        throw new AppError(400, "Username already exists", true);
-      }
+  if (username && username != user.username) {
+    const existingUser = await User.findOne({ username });
+    const reservedUser = await ReserveUsername.findOne({ username });
+    if (existingUser || reservedUser) {
+      throw new AppError(400, "Username already exists", true);
     }
+
     user.username = username;
   }
-  if (email) {
-    if (email !== user.email) {
-      const existingEmail = await User.findOne({ email });
-      if (existingEmail) {
-        throw new AppError(400, "Email already exists", true);
-      }
+
+  if (email && email != user.email) {
+    const existingEmail = await User.findOne({ email });
+    if (existingEmail) {
+      throw new AppError(400, "Email already exists", true);
     }
+
     user.email = email;
     user.isEmailVerified = false;
   }
-  if (profilePic) {
+  if (profilePic && profilePic != user.profilePic) {
     // cloud logic
     user.profilePic = profilePic;
   }
@@ -574,7 +518,6 @@ const editProfile = async (req, res) => {
     message: "Profile updated successfully",
     user: {
       _id: user._id,
-      id: user._id,
       name: user.name,
       username: user.username,
       gender: user.gender,
@@ -610,14 +553,6 @@ const changePassword = async (req, res) => {
 
   if (!user) {
     throw new AppError(400, "User not log in", true);
-  }
-
-  if (!user.isAccountActive) {
-    throw new AppError(
-      403,
-      "Account is deactivated. Please activate your account to perform this action.",
-      true,
-    );
   }
 
   const isPasswordValid = await user.comparePassword(oldPassword);
