@@ -40,7 +40,7 @@ const isUserLogin = async (req, res, next) => {
     const decode = jwt.verify(tokenToDecode, secret);
 
     const userId = decode.id;
-    const user = await User.findById(userId);
+    const user = await User.findById(userId).select("-password");
 
     if (!user) {
       throw new AppError(404, "User not found", true);
@@ -50,7 +50,7 @@ const isUserLogin = async (req, res, next) => {
       throw new AppError(
         403,
         "Account is deactivated. Please activate your account to perform this action.",
-        true
+        true,
       );
     }
 
